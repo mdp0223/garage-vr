@@ -69,7 +69,7 @@ function actualizarReloj(dt) {
   }
 }
 
-let juego = null, escritorio = null, rv = null, sonido = null;
+let juego = null, escritorio = null, rv = null, sonido = null, sharedMapApi = null;
 let modo = 'inicio'; // 'inicio' | 'escritorio' | 'vr'
 
 const ui = {
@@ -134,6 +134,21 @@ function medir(dt, dtReal) {
 async function iniciar() {
   const barra = $('barra');
   const cargado = await cargar(renderer, escena, (f) => (barra.style.width = `${Math.round(f * 100)}%`));
+  try {
+    sharedMapApi = await import('/shared/map-loader.js');
+    sharedMapApi.mountSharedMapHud();
+    const mapId = sharedMapApi.getSelectedMapFromUrlOrStorage();
+    if (mapId) {
+      await sharedMapApi.loadSharedMap(escena, mapId, {
+        renderer,
+        camera: camara,
+        THREE,
+        defaultObjects: cargado.estaticos || []
+      });
+    }
+  } catch (err) {
+    console.warn('[garage-vr] Sin mapa compartido:', err?.message || err);
+  }
   sonido = new Sonido(camara);
   sonido.usarEscena(escena);
   juego = new Juego({ escena, camara, cargado, sonido, ui });
@@ -193,6 +208,10 @@ let pasoCada = 0;
 function cuadro() {
   const dtReal = reloj.getDelta();
   const dt = Math.min(dtReal, 0.05);
+  if (sharedMapApi?.updateSharedMapCalibrationVR(renderer.xr.getSession(), dt, { camera: camara })) {
+    renderer.render(escena, camara);
+    return;
+  }
   if (modo === 'escritorio') escritorio.actualizar(dt);
   if (modo === 'vr') rv.actualizar(dt);
   juego.actualizar(dt);
